@@ -1,76 +1,43 @@
 package com.example.paddleocrapp.utils
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.lifecycleScope
 import com.example.paddleocrapp.model.ImageItem
-import com.example.paddleocrapp.model.SortMode
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 图片选择器 - 处理批量图片导入
+ * 图片选择工具 - 从系统相册 Intent 中提取图片信息
  */
-class ImagePicker(private val activity: FragmentActivity) {
-
-    private var onImagesPicked: ((List<ImageItem>) -> Unit)? = null
+object ImagePicker {
 
     /**
-     * 多选图片 Launcher
+     * 从相册选择结果中提取图片列表
      */
-    private val pickMultipleImages: ActivityResultLauncher<Intent> =
-        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK) {
-                val data = result.data
-                val imageUris = mutableListOf<Uri>()
-
-                data?.clipData?.let { clipData ->
-                    // 多选
-                    for (i in 0 until clipData.itemCount) {
-                        imageUris.add(clipData.getItemAt(i).uri)
-                    }
-                } ?: data?.data?.let { uri ->
-                    // 单选
-                    imageUris.add(uri)
-                }
-
-                // 异步处理图片信息
-                activity.lifecycleScope.launch {
-                    val imageItems = processUris(imageUris)
-                    onImagesPicked?.invoke(imageItems)
-                }
+    suspend fun extractImageItems(context: Context, data: Intent?): List<ImageItem> {
+        val uris = mutableListOf<Uri>()
+        data?.clipData?.let { clipData ->
+            for (i in 0 until clipData.itemCount) {
+                uris.add(clipData.getItemAt(i).uri)
             }
+        } ?: data?.data?.let { uri ->
+            uris.add(uri)
         }
-
-    /**
-     * 启动图片选择器
-     */
-    fun pickImages(callback: (List<ImageItem>) -> Unit) {
-        onImagesPicked = callback
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "image/*"
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            addCategory(Intent.CATEGORY_OPENABLE)
-        }
-        pickMultipleImages.launch(intent)
+        return processUris(context, uris)
     }
 
     /**
      * 处理 URI 列表，获取图片详细信息
      */
-    private suspend fun processUris(uris: List<Uri>): List<ImageItem> = withContext(Dispatchers.IO) {
-        uris.mapIndexedNotNull { index, uri ->
-            getImageItemFromUri(activity, uri, index.toLong(), index)
+    private suspend fun processUris(context: Context, uris: List<Uri>): List<ImageItem> =
+        withContext(Dispatchers.IO) {
+            uris.mapIndexedNotNull { index, uri ->
+                getImageItemFromUri(context, uri, index.toLong(), index)
+            }
         }
-    }
 
     /**
      * 从 URI 获取图片详细信息
@@ -143,19 +110,6 @@ class ImagePicker(private val activity: FragmentActivity) {
         } catch (e: Exception) {
             e.printStackTrace()
             null
-        }
-    }
-
-    companion object {
-        /**
-         * 对图片列表按指定方式排序
-         */
-        fun sortImages(images: List<ImageItem>, sortMode: SortMode): List<ImageItem> {
-            return when (sortMode) {
-                SortMode.BY_DATE_TAKEN -> ImageItem.sortByDateTaken(images)
-                SortMode.BY_DATE_MODIFIED -> ImageItem.sortByDateModified(images)
-                SortMode.BY_NAME -> ImageItem.sortByName(images)
-            }
         }
     }
 }

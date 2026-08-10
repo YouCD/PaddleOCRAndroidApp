@@ -19,12 +19,17 @@ class MainViewModel : ViewModel() {
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     /**
-     * 添加图片
+     * 添加图片（按 uri 去重，避免重复添加同一张图片导致列表 key 冲突）
      */
     fun addImages(images: List<ImageItem>) {
         val current = _selectedImages.value.toMutableList()
-        current.addAll(images)
-        _selectedImages.value = current
+        val existingUris = current.mapTo(mutableSetOf()) { it.uri.toString() }
+        for (image in images) {
+            if (existingUris.add(image.uri.toString())) {
+                current.add(image)
+            }
+        }
+        _selectedImages.value = reorder(current)
     }
 
     /**
@@ -64,8 +69,15 @@ class MainViewModel : ViewModel() {
         if (fromPosition in current.indices && toPosition in current.indices) {
             val item = current.removeAt(fromPosition)
             current.add(toPosition, item)
-            _selectedImages.value = current
+            _selectedImages.value = reorder(current)
         }
+    }
+
+    /**
+     * 按列表位置重排 order，保证序号连续唯一
+     */
+    private fun reorder(items: List<ImageItem>): List<ImageItem> {
+        return items.mapIndexed { index, item -> item.copy(order = index) }
     }
 
     /**

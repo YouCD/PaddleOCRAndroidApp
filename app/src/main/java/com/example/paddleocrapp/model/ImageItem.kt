@@ -31,7 +31,7 @@ data class ImageItem(
 
     constructor(parcel: Parcel) : this(
         id = parcel.readLong(),
-        uri = parcel.readParcelable(Uri::class.java.classLoader)!!,
+        uri = parcel.readUriCompat()!!,
         name = parcel.readString()!!,
         path = parcel.readString()!!,
         dateTaken = parcel.readLong(),
@@ -105,4 +105,12 @@ enum class SortMode {
     BY_DATE_TAKEN,      // 按拍摄时间
     BY_DATE_MODIFIED,   // 按修改时间
     BY_NAME             // 按文件名
+}
+
+/**
+ * 兼容 API 24 的 Parcelable 读取
+ */
+@Suppress("DEPRECATION")
+private fun Parcel.readUriCompat(): Uri? {
+    return readParcelable(Uri::class.java.classLoader)
 }
