@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -23,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -92,6 +94,7 @@ fun RecognitionScreen(navController: NavHostController) {
 
     val successPages = (state as? RecognitionState.Success)?.pages.orEmpty()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { successPages.size })
+    var showTextSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -167,7 +170,10 @@ fun RecognitionScreen(navController: NavHostController) {
                             state = pagerState,
                             contentPadding = PaddingValues(16.dp)
                         ) { page ->
-                            PageContent(successPages[page])
+                            PageContent(
+                                page = successPages[page],
+                                onAiCorrect = { showTextSheet = true }
+                            )
                         }
                     }
                 }
@@ -177,6 +183,17 @@ fun RecognitionScreen(navController: NavHostController) {
                 )
             }
         }
+    }
+
+    // 统一的识别结果弹窗（AI 修正）
+    if (showTextSheet && successPages.isNotEmpty()) {
+        val currentPage = successPages[pagerState.currentPage]
+        TextResultSheet(
+            title = "${currentPage.getFormattedPageNumber()} · AI 修正",
+            subtitle = currentPage.getImageInfo(),
+            text = currentPage.textContent,
+            onDismiss = { showTextSheet = false }
+        )
     }
 }
 
@@ -238,7 +255,10 @@ private fun ErrorContent(message: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun PageContent(page: PageData) {
+private fun PageContent(
+    page: PageData,
+    onAiCorrect: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp)
@@ -280,6 +300,19 @@ private fun PageContent(page: PageData) {
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.fillMaxWidth().padding(16.dp)
                 )
+            }
+            if (page.textContent.isNotBlank() && page.errorMessage == null) {
+                Button(
+                    onClick = onAiCorrect,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                ) {
+                    Icon(
+                        Icons.Default.AutoFixHigh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text("AI 修正", modifier = Modifier.padding(start = 8.dp))
+                }
             }
         }
     }

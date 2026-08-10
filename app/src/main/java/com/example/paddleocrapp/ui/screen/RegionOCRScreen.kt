@@ -27,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -64,7 +63,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.example.paddleocrapp.model.RecognitionState
 import com.example.paddleocrapp.utils.BitmapUtils
-import com.example.paddleocrapp.utils.FileExporter
 import com.example.paddleocrapp.utils.ImagePicker
 import com.example.paddleocrapp.viewmodel.RegionOCRViewModel
 import kotlinx.coroutines.launch
@@ -210,48 +208,12 @@ fun RegionOCRScreen(navController: NavHostController) {
     }
 
     result?.let { ocrResult ->
-        ModalBottomSheet(onDismissRequest = { viewModel.clearResult() }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 40.dp)
-            ) {
-                Text("识别结果", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = ocrResult.text.ifBlank { "未识别到文字" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-                Text(
-                    text = "置信度: ${(ocrResult.score * 100).toInt()}%",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            FileExporter.copyToClipboard(context, ocrResult.text)
-                            scope.launch { snackbarHostState.showSnackbar("已复制到剪贴板") }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("复制") }
-                    OutlinedButton(
-                        onClick = {
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, ocrResult.text)
-                            }
-                            context.startActivity(Intent.createChooser(shareIntent, "分享识别结果"))
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("分享") }
-                }
-            }
-        }
+        TextResultSheet(
+            title = "识别结果",
+            subtitle = "置信度: ${(ocrResult.score * 100).toInt()}%",
+            text = ocrResult.text,
+            onDismiss = { viewModel.clearResult() }
+        )
     }
 }
 

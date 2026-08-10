@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -28,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -49,8 +52,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.example.paddleocrapp.llm.LlmConfig
 import com.example.paddleocrapp.ui.theme.DarkErrorRed
 import com.example.paddleocrapp.ui.theme.DarkSuccessGreen
 import com.example.paddleocrapp.ui.theme.ErrorRed
@@ -82,6 +88,18 @@ fun SettingsScreen(navController: NavHostController) {
     var detThreshold by remember { mutableFloatStateOf(prefs.getFloat("det_threshold", 0.45f)) }
     var recThreshold by remember { mutableFloatStateOf(prefs.getFloat("rec_threshold", 0.5f)) }
 
+    // AI 服务配置
+    var aiBaseUrl by remember {
+        mutableStateOf(prefs.getString("ai_base_url", "https://api.deepseek.com") ?: "")
+    }
+    var aiApiKey by remember { mutableStateOf(prefs.getString("ai_api_key", "") ?: "") }
+    var aiModel by remember {
+        mutableStateOf(prefs.getString("ai_model", "deepseek-chat") ?: "")
+    }
+    var aiPrompt by remember {
+        mutableStateOf(prefs.getString("ai_prompt", LlmConfig.DEFAULT_PROMPT) ?: LlmConfig.DEFAULT_PROMPT)
+    }
+
     var showDetInfo by remember { mutableStateOf(false) }
     var showRecInfo by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -98,13 +116,24 @@ fun SettingsScreen(navController: NavHostController) {
         editor.apply()
     }
 
-    fun restoreDefaults() {
+    fun restoreOcrDefaults() {
         threadCount = 4
         detThreshold = 0.45f
         recThreshold = 0.5f
         save("thread_count", 4)
         save("det_threshold", 0.45f)
         save("rec_threshold", 0.5f)
+    }
+
+    fun restoreAiDefaults() {
+        aiBaseUrl = "https://api.deepseek.com"
+        aiApiKey = ""
+        aiModel = "deepseek-chat"
+        aiPrompt = LlmConfig.DEFAULT_PROMPT
+        save("ai_base_url", aiBaseUrl)
+        save("ai_api_key", aiApiKey)
+        save("ai_model", aiModel)
+        save("ai_prompt", aiPrompt)
     }
 
     // 当前支持的配置分组（未来在此扩展）
@@ -114,6 +143,12 @@ fun SettingsScreen(navController: NavHostController) {
             title = "OCR 模型",
             subtitle = "调整识别引擎的性能与精度平衡",
             icon = Icons.Default.Tune
+        ),
+        SettingsGroup(
+            key = "ai_service",
+            title = "AI 服务",
+            subtitle = "配置大模型接口，用于 AI 修正识别结果",
+            icon = Icons.Default.SmartToy
         )
     )
 
@@ -138,64 +173,90 @@ fun SettingsScreen(navController: NavHostController) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 渲染所有配置分组（当前仅 OCR 模型，未来在此追加）
+            // 渲染所有配置分组（未来在此扩展）
             groups.forEach { group ->
-                SettingsGroupCard(
-                    group = group,
-                    actions = {
-                        TextButton(onClick = { restoreDefaults() }) {
-                            Text("恢复默认")
+                when (group.key) {
+                    "ocr_model" -> SettingsGroupCard(
+                        group = group,
+                        actions = {
+                            TextButton(onClick = { restoreOcrDefaults() }) {
+                                Text("恢复默认")
+                            }
                         }
-                    }
-                ) {
-                    // ── OCR 模型分组内容 ──
-                    Text("线程数")
-                    SliderRow(
-                        value = threadCount.toFloat(),
-                        onValueChange = {
-                            threadCount = it.roundToInt()
-                            save("thread_count", threadCount)
-                        },
-                        valueRange = 1f..16f,
-                        steps = 14,
-                        valueText = "$threadCount 线程"
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("1", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("4 ★ 推荐", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("8", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("16", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // ── OCR 模型分组内容 ──
+                        Text("线程数")
+                        SliderRow(
+                            value = threadCount.toFloat(),
+                            onValueChange = {
+                                threadCount = it.roundToInt()
+                                save("thread_count", threadCount)
+                            },
+                            valueRange = 1f..16f,
+                            steps = 14,
+                            valueText = "$threadCount 线程"
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("1", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("4 ★ 推荐", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("8", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("16", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+                        ThresholdSlider(
+                            label = "检测阈值",
+                            value = detThreshold,
+                            valueRange = 0.1f..0.9f,
+                            steps = 7,
+                            onValueChange = {
+                                detThreshold = it
+                                save("det_threshold", it)
+                            },
+                            onShowInfo = { showDetInfo = true }
+                        )
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+                        ThresholdSlider(
+                            label = "识别阈值",
+                            value = recThreshold,
+                            valueRange = 0.1f..0.9f,
+                            steps = 7,
+                            onValueChange = {
+                                recThreshold = it
+                                save("rec_threshold", it)
+                            },
+                            onShowInfo = { showRecInfo = true }
+                        )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
-                    ThresholdSlider(
-                        label = "检测阈值",
-                        value = detThreshold,
-                        valueRange = 0.1f..0.9f,
-                        steps = 7,
-                        onValueChange = {
-                            detThreshold = it
-                            save("det_threshold", it)
+                    "ai_service" -> AiServiceGroup(
+                        baseUrl = aiBaseUrl,
+                        apiKey = aiApiKey,
+                        model = aiModel,
+                        prompt = aiPrompt,
+                        onBaseUrlChange = {
+                            aiBaseUrl = it
+                            save("ai_base_url", it)
                         },
-                        onShowInfo = { showDetInfo = true }
-                    )
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-
-                    ThresholdSlider(
-                        label = "识别阈值",
-                        value = recThreshold,
-                        valueRange = 0.1f..0.9f,
-                        steps = 7,
-                        onValueChange = {
-                            recThreshold = it
-                            save("rec_threshold", it)
+                        onApiKeyChange = {
+                            aiApiKey = it
+                            save("ai_api_key", it)
                         },
-                        onShowInfo = { showRecInfo = true }
+                        onModelChange = {
+                            aiModel = it
+                            save("ai_model", it)
+                        },
+                        onPromptChange = {
+                            aiPrompt = it
+                            save("ai_prompt", it)
+                        },
+                        onRestoreDefaults = { restoreAiDefaults() }
                     )
                 }
             }
@@ -287,6 +348,84 @@ private fun SettingsGroupCard(
 
             content()
         }
+    }
+}
+
+/**
+ * AI 服务分组：配置 OpenAI 兼容的大模型接口
+ *
+ * - Base URL：服务地址（如 https://api.deepseek.com）
+ * - API Key：密钥
+ * - 模型名：如 deepseek-chat
+ * - 提示词：可自定义，{text} 会被替换为 OCR 原始文本
+ */
+@Composable
+private fun AiServiceGroup(
+    baseUrl: String,
+    apiKey: String,
+    model: String,
+    prompt: String,
+    onBaseUrlChange: (String) -> Unit,
+    onApiKeyChange: (String) -> Unit,
+    onModelChange: (String) -> Unit,
+    onPromptChange: (String) -> Unit,
+    onRestoreDefaults: () -> Unit
+) {
+    SettingsGroupCard(
+        group = SettingsGroup(
+            key = "ai_service",
+            title = "AI 服务",
+            subtitle = "配置大模型接口，用于 AI 修正识别结果",
+            icon = Icons.Default.SmartToy
+        ),
+        actions = {
+            TextButton(onClick = onRestoreDefaults) {
+                Text("恢复默认")
+            }
+        }
+    ) {
+        OutlinedTextField(
+            value = baseUrl,
+            onValueChange = onBaseUrlChange,
+            label = { Text("Base URL") },
+            placeholder = { Text("https://api.deepseek.com") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = onApiKeyChange,
+            label = { Text("API Key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+        )
+
+        OutlinedTextField(
+            value = model,
+            onValueChange = onModelChange,
+            label = { Text("模型名称") },
+            placeholder = { Text("deepseek-chat") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+        )
+
+        OutlinedTextField(
+            value = prompt,
+            onValueChange = onPromptChange,
+            label = { Text("提示词") },
+            minLines = 5,
+            maxLines = 10,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+        )
+        Text(
+            text = "提示词中的 {text} 会被替换为 OCR 识别出的原始文字。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp)
+        )
     }
 }
 
