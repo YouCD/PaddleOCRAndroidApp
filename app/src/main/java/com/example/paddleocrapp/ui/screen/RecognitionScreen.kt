@@ -54,8 +54,6 @@ import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
 import com.example.paddleocrapp.model.PageData
 import com.example.paddleocrapp.model.RecognitionState
-import com.example.paddleocrapp.ui.theme.AppTextSecondary
-import com.example.paddleocrapp.ui.theme.ErrorRed
 import com.example.paddleocrapp.utils.FileExporter
 import com.example.paddleocrapp.viewmodel.MainViewModel
 import com.example.paddleocrapp.viewmodel.TextResultViewModel
@@ -193,7 +191,7 @@ private fun LoadingContent(message: String) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = AppTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 16.dp)
         )
     }
@@ -227,12 +225,12 @@ private fun ErrorContent(message: String, onBack: () -> Unit) {
         Text(
             text = "识别失败",
             style = MaterialTheme.typography.titleLarge,
-            color = ErrorRed
+            color = MaterialTheme.colorScheme.error
         )
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = AppTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)
         )
         TextButton(onClick = onBack) { Text("返回") }
@@ -253,7 +251,7 @@ private fun PageContent(page: PageData) {
             Text(
                 text = page.getImageInfo(),
                 style = MaterialTheme.typography.bodySmall,
-                color = AppTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }

@@ -1,55 +1,91 @@
 package com.example.paddleocrapp.ui.screen
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
-import com.example.paddleocrapp.ui.theme.AppTextSecondary
+import com.example.paddleocrapp.ui.theme.DarkErrorRed
+import com.example.paddleocrapp.ui.theme.DarkSuccessGreen
+import com.example.paddleocrapp.ui.theme.ErrorRed
+import com.example.paddleocrapp.ui.theme.SuccessGreen
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * 设置分组模型
+ *
+ * 设置页按分组组织，每个分组对应一类配置（如 OCR 模型、通用、外观……）。
+ * 未来新增配置类别时，只需在 groups 列表添加一个 [SettingsGroup] 并在渲染处
+ * 增加对应的内容区块即可。
+ */
+data class SettingsGroup(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(navController: NavHostController) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("ocr_settings", Context.MODE_PRIVATE)
 
     var threadCount by remember { mutableIntStateOf(prefs.getInt("thread_count", 4)) }
-    var detThreshold by remember { mutableFloatStateOf(prefs.getFloat("det_threshold", 0.3f)) }
+    var detThreshold by remember { mutableFloatStateOf(prefs.getFloat("det_threshold", 0.45f)) }
     var recThreshold by remember { mutableFloatStateOf(prefs.getFloat("rec_threshold", 0.5f)) }
-    var useGpu by remember { mutableStateOf(prefs.getBoolean("use_gpu", false)) }
-    var language by remember { mutableStateOf(prefs.getString("language", "ch") ?: "ch") }
+
+    var showDetInfo by remember { mutableStateOf(false) }
+    var showRecInfo by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     fun save(key: String, value: Any) {
         val editor = prefs.edit()
@@ -62,6 +98,25 @@ fun SettingsScreen(navController: NavHostController) {
         editor.apply()
     }
 
+    fun restoreDefaults() {
+        threadCount = 4
+        detThreshold = 0.45f
+        recThreshold = 0.5f
+        save("thread_count", 4)
+        save("det_threshold", 0.45f)
+        save("rec_threshold", 0.5f)
+    }
+
+    // 当前支持的配置分组（未来在此扩展）
+    val groups = listOf(
+        SettingsGroup(
+            key = "ocr_model",
+            title = "OCR 模型",
+            subtitle = "调整识别引擎的性能与精度平衡",
+            icon = Icons.Default.Tune
+        )
+    )
+
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -72,7 +127,8 @@ fun SettingsScreen(navController: NavHostController) {
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -82,131 +138,244 @@ fun SettingsScreen(navController: NavHostController) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(
-                        text = "模型设置",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("线程数")
-                        Text(
-                            text = "$threadCount",
-                            color = AppTextSecondary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+            // 渲染所有配置分组（当前仅 OCR 模型，未来在此追加）
+            groups.forEach { group ->
+                SettingsGroupCard(
+                    group = group,
+                    actions = {
+                        TextButton(onClick = { restoreDefaults() }) {
+                            Text("恢复默认")
+                        }
                     }
-                    Slider(
+                ) {
+                    // ── OCR 模型分组内容 ──
+                    Text("线程数")
+                    SliderRow(
                         value = threadCount.toFloat(),
                         onValueChange = {
                             threadCount = it.roundToInt()
                             save("thread_count", threadCount)
                         },
-                        valueRange = 1f..8f,
-                        steps = 6
+                        valueRange = 1f..16f,
+                        steps = 14,
+                        valueText = "$threadCount 线程"
                     )
-
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("检测阈值")
-                        Text(
-                            text = String.format("%.2f", detThreshold),
-                            color = AppTextSecondary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Text("1", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("4 ★ 推荐", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("8", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("16", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Slider(
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+                    ThresholdSlider(
+                        label = "检测阈值",
                         value = detThreshold,
+                        valueRange = 0.1f..0.9f,
+                        steps = 7,
                         onValueChange = {
                             detThreshold = it
                             save("det_threshold", it)
                         },
-                        valueRange = 0.1f..0.9f,
-                        steps = 7
+                        onShowInfo = { showDetInfo = true }
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("识别阈值")
-                        Text(
-                            text = String.format("%.2f", recThreshold),
-                            color = AppTextSecondary,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    Slider(
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+                    ThresholdSlider(
+                        label = "识别阈值",
                         value = recThreshold,
+                        valueRange = 0.1f..0.9f,
+                        steps = 7,
                         onValueChange = {
                             recThreshold = it
                             save("rec_threshold", it)
                         },
-                        valueRange = 0.1f..0.9f,
-                        steps = 7
+                        onShowInfo = { showRecInfo = true }
                     )
+                }
+            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            Button(
+                onClick = {
+                    scope.launch { snackbarHostState.showSnackbar("设置已应用") }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                Text("应用设置")
+            }
+        }
+    }
+
+    if (showDetInfo) {
+        AlertDialog(
+            onDismissRequest = { showDetInfo = false },
+            title = { Text("检测阈值") },
+            text = { Text("降低此值可识别更多候选区域，但可能引入噪声。") },
+            confirmButton = {
+                TextButton(onClick = { showDetInfo = false }) { Text("知道了") }
+            }
+        )
+    }
+
+    if (showRecInfo) {
+        AlertDialog(
+            onDismissRequest = { showRecInfo = false },
+            title = { Text("识别阈值") },
+            text = { Text("提高此值可提升结果可信度，但可能漏掉模糊文字。") },
+            confirmButton = {
+                TextButton(onClick = { showRecInfo = false }) { Text("知道了") }
+            }
+        )
+    }
+}
+
+/**
+ * 通用设置分组卡片
+ *
+ * 统一的头部样式（图标 + 标题 + 副标题 + 右侧操作区），内容通过 slot 传入，
+ * 新增配置分组时复用此组件即可保持视觉一致。
+ */
+@Composable
+private fun SettingsGroupCard(
+    group: SettingsGroup,
+    actions: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("使用 GPU 加速")
-                        Switch(
-                            checked = useGpu,
-                            onCheckedChange = {
-                                useGpu = it
-                                save("use_gpu", it)
-                            }
+                        Icon(
+                            imageVector = group.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.padding(start = 12.dp)) {
+                        Text(
+                            text = group.title,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = group.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+                actions()
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(
-                        text = "识别语言",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = language == "ch",
-                            onClick = {
-                                language = "ch"
-                                save("language", language)
-                            },
-                            label = { Text("中文") }
-                        )
-                        FilterChip(
-                            selected = language == "en",
-                            onClick = {
-                                language = "en"
-                                save("language", language)
-                            },
-                            label = { Text("英文") }
-                        )
-                        FilterChip(
-                            selected = language == "ch_en",
-                            onClick = {
-                                language = "ch_en"
-                                save("language", language)
-                            },
-                            label = { Text("中英文混合") }
-                        )
-                    }
-                }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SliderRow(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    valueText: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun ThresholdSlider(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    onValueChange: (Float) -> Unit,
+    onShowInfo: () -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, modifier = Modifier.weight(1f))
+            Text(
+                text = "${(value * 100).toInt()}%",
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary
+            )
+            IconButton(onClick = onShowInfo, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = "关于$label",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            steps = steps
+        )
+        // 低召回（绿）→ 高精度（红）渐变条
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            if (isSystemInDarkTheme()) DarkSuccessGreen else SuccessGreen,
+                            if (isSystemInDarkTheme()) DarkErrorRed else ErrorRed
+                        )
+                    )
+                )
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("低召回", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("高精度", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

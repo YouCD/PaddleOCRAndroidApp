@@ -157,11 +157,13 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
 
             // 文本识别
             val (text, score) = recognizeText(cropBitmap)
-            if (text.isNotEmpty()) {
+            if (text.isNotEmpty() && score >= config.recScoreThreshold) {
                 // 后处理纠错
                 val correctedText = TextPostProcessor.correctLine(text, score)
                 textResults.add(Pair(correctedText, score))
                 Log.d(TAG, "识别结果: \"$correctedText\" (得分: ${"%.4f".format(score)})")
+            } else if (text.isNotEmpty()) {
+                Log.d(TAG, "得分 ${"%.4f".format(score)} 低于阈值 ${config.recScoreThreshold}，已过滤")
             }
 
             // 释放裁剪的 bitmap

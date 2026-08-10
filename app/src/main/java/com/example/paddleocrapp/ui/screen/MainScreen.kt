@@ -69,8 +69,6 @@ import com.example.paddleocrapp.ui.Routes
 import com.example.paddleocrapp.model.ImageItem
 import com.example.paddleocrapp.model.PageData
 import com.example.paddleocrapp.model.SortMode
-import com.example.paddleocrapp.ui.theme.AppTextSecondary
-import com.example.paddleocrapp.ui.theme.PrimaryBlue
 import com.example.paddleocrapp.ui.theme.SuccessGreen
 import com.example.paddleocrapp.utils.FileExporter
 import com.example.paddleocrapp.utils.ImagePicker
@@ -141,7 +139,17 @@ fun MainScreen(navController: NavHostController) {
                 BottomActionBar(
                     count = images.size,
                     recognizedCount = recognizedCount,
-                    onSort = { showSortMenu = true },
+                    sortMenuExpanded = showSortMenu,
+                    onSortClick = { showSortMenu = true },
+                    onSortMenuDismiss = { showSortMenu = false },
+                    onSortByDate = {
+                        viewModel.sortImages(SortMode.BY_DATE_TAKEN)
+                        showSortMenu = false
+                    },
+                    onSortByName = {
+                        viewModel.sortImages(SortMode.BY_NAME)
+                        showSortMenu = false
+                    },
                     onClear = { showClearDialog = true },
                     onStartRecognition = {
                         if (images.isNotEmpty()) navController.navigate(Routes.RECOGNITION)
@@ -164,21 +172,6 @@ fun MainScreen(navController: NavHostController) {
                 )
             }
         }
-    }
-
-    if (showSortMenu) {
-        SortMenu(
-            expanded = showSortMenu,
-            onDismiss = { showSortMenu = false },
-            onSortByDate = {
-                viewModel.sortImages(SortMode.BY_DATE_TAKEN)
-                showSortMenu = false
-            },
-            onSortByName = {
-                viewModel.sortImages(SortMode.BY_NAME)
-                showSortMenu = false
-            }
-        )
     }
 
     if (showClearDialog) {
@@ -269,12 +262,12 @@ private fun EmptyState() {
             Icons.Outlined.PhotoLibrary,
             contentDescription = null,
             modifier = Modifier.size(72.dp),
-            tint = AppTextSecondary
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = "点击右下角 + 选择图片",
             style = MaterialTheme.typography.bodyLarge,
-            color = AppTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp)
         )
     }
@@ -335,7 +328,7 @@ private fun ImageGridItem(
                         .padding(6.dp)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(PrimaryBlue),
+                        .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -390,7 +383,11 @@ private fun ImageGridItem(
 private fun BottomActionBar(
     count: Int,
     recognizedCount: Int,
-    onSort: () -> Unit,
+    sortMenuExpanded: Boolean,
+    onSortClick: () -> Unit,
+    onSortMenuDismiss: () -> Unit,
+    onSortByDate: () -> Unit,
+    onSortByName: () -> Unit,
     onClear: () -> Unit,
     onStartRecognition: () -> Unit,
     onExport: () -> Unit
@@ -400,15 +397,30 @@ private fun BottomActionBar(
             Text(
                 text = "已选择 $count 张图片",
                 style = MaterialTheme.typography.bodyMedium,
-                color = AppTextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(onClick = onSort, modifier = Modifier.weight(1f)) {
-                    Text("排序")
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = onSortClick, modifier = Modifier.fillMaxWidth()) {
+                        Text("排序")
+                    }
+                    DropdownMenu(
+                        expanded = sortMenuExpanded,
+                        onDismissRequest = onSortMenuDismiss
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("按拍摄时间排序") },
+                            onClick = onSortByDate
+                        )
+                        DropdownMenuItem(
+                            text = { Text("按文件名排序") },
+                            onClick = onSortByName
+                        )
+                    }
                 }
                 OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) {
                     Text("清空")
@@ -425,21 +437,6 @@ private fun BottomActionBar(
                     Text("导出全部结果 ($recognizedCount 页)")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SortMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onSortByDate: () -> Unit,
-    onSortByName: () -> Unit
-) {
-    Box {
-        DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-            DropdownMenuItem(text = { Text("按拍摄时间排序") }, onClick = onSortByDate)
-            DropdownMenuItem(text = { Text("按文件名排序") }, onClick = onSortByName)
         }
     }
 }

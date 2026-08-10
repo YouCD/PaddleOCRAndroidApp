@@ -34,6 +34,9 @@ data class OCRConfig(
     /** 识别模型输入最大宽度（宽度按原图宽高比动态计算，最多到该值） */
     val recImageWidth: Int = 640,
 
+    /** 识别结果置信度阈值，得分低于此值的文本行会被过滤（PaddleOCR 官方 rec_score_thresh=0.6） */
+    val recScoreThreshold: Float = 0.5f,
+
     // ==================== 运行时参数 ====================
     /** CPU 推理线程数 */
     val cpuThreadNum: Int = 4,

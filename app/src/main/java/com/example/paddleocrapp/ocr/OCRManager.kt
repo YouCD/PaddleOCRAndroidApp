@@ -20,6 +20,9 @@ class OCRManager(private val context: Context) {
         private const val TAG = "OCRManager"
         private const val MODEL_DIR = "models"
 
+        /** 设置存储名称（与设置页保持一致） */
+        private const val PREFS_NAME = "ocr_settings"
+
         /** 内置模型文件清单 */
         private val MODEL_FILES = listOf(
             "PP-OCRv6_medium_det.onnx",
@@ -27,6 +30,21 @@ class OCRManager(private val context: Context) {
             "ppocrv6_dict.txt"
         )
     }
+
+    /**
+     * 从设置中读取用户配置的 OCR 参数
+     */
+    private fun loadUserConfig(): OCRConfig {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return OCRConfig(
+            cpuThreadNum = prefs.getInt("thread_count", 4).coerceIn(1, 16),
+            detDbBoxThresh = prefs.getFloat("det_threshold", 0.45f).coerceIn(0.1f, 0.9f),
+            recScoreThreshold = prefs.getFloat("rec_threshold", 0.5f).coerceIn(0.1f, 0.9f)
+        )
+    }
+
+    private val userConfig: OCRConfig
+        get() = loadUserConfig()
 
     /** OCR 引擎接口 */
     interface OCREngineInterface {
@@ -144,7 +162,16 @@ class OCRManager(private val context: Context) {
                 detModelPath = detModel.absolutePath,
                 recModelPath = recModel.absolutePath,
                 labelPath = labelFile.absolutePath,
-                cpuThreadNum = minOf(Runtime.getRuntime().availableProcessors(), 4)
+                cpuThreadNum = userConfig.cpuThreadNum,
+                detDbBoxThresh = userConfig.detDbBoxThresh,
+                recScoreThreshold = userConfig.recScoreThreshold
+            )
+
+            Log.i(
+                TAG,
+                "PP-OCRv6 配置: 线程=${config.cpuThreadNum}, " +
+                    "检测阈值=${config.detDbBoxThresh}, " +
+                    "识别阈值=${config.recScoreThreshold}"
             )
 
             OCREngine(config)

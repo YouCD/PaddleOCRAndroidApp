@@ -63,10 +63,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.example.paddleocrapp.model.RecognitionState
-import com.example.paddleocrapp.ui.theme.AppTextSecondary
-import com.example.paddleocrapp.ui.theme.PrimaryBlue
-import com.example.paddleocrapp.ui.theme.SelectedOverlay
-import com.example.paddleocrapp.ui.theme.ErrorRed
 import com.example.paddleocrapp.utils.BitmapUtils
 import com.example.paddleocrapp.utils.FileExporter
 import com.example.paddleocrapp.utils.ImagePicker
@@ -183,7 +179,7 @@ fun RegionOCRScreen(navController: NavHostController) {
                         Text(
                             text = "拖动手指框选要识别的文字区域",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = AppTextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
@@ -230,7 +226,7 @@ fun RegionOCRScreen(navController: NavHostController) {
                 Text(
                     text = "置信度: ${(ocrResult.score * 100).toInt()}%",
                     style = MaterialTheme.typography.bodySmall,
-                    color = AppTextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
@@ -270,12 +266,12 @@ private fun PickImagePrompt(onPickImage: () -> Unit) {
             Icons.Outlined.Image,
             contentDescription = null,
             modifier = Modifier.size(72.dp),
-            tint = AppTextSecondary
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = "选择一张图片进行选区识别",
             style = MaterialTheme.typography.bodyLarge,
-            color = AppTextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 12.dp, bottom = 20.dp)
         )
         Button(onClick = onPickImage) { Text("选择图片") }
@@ -320,6 +316,8 @@ private fun SelectionOverlay(
     var dragMode by remember { mutableStateOf(SelectionDragMode.CREATE) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     val currentSelection by rememberUpdatedState(selection)
+    val selectionFill = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+    val selectionBorder = MaterialTheme.colorScheme.primary
 
     Canvas(
         modifier = modifier.pointerInput(Unit) {
@@ -389,12 +387,12 @@ private fun SelectionOverlay(
                 return@let
             }
             drawRect(
-                color = SelectedOverlay,
+                color = selectionFill,
                 topLeft = rect.topLeft,
                 size = Size(rect.width, rect.height)
             )
             drawRect(
-                color = PrimaryBlue,
+                color = selectionBorder,
                 topLeft = rect.topLeft,
                 size = Size(rect.width, rect.height),
                 style = Stroke(
@@ -406,7 +404,7 @@ private fun SelectionOverlay(
             val outerRadius = handleRadius + 2.dp.toPx()
             listOf(rect.topLeft, rect.topRight, rect.bottomLeft, rect.bottomRight).forEach { p ->
                 drawCircle(Color.White, outerRadius, p)
-                drawCircle(PrimaryBlue, handleRadius, p)
+                drawCircle(selectionBorder, handleRadius, p)
             }
         }
     }
