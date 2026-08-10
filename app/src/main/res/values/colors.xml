@@ -19,4 +19,6 @@
     <color name="success">#FF4CAF50</color>
     <color name="error">#FFF44336</color>
     <color name="warning">#FFFF9800</color>
+    <!-- 启动画面背景（与 logo 阴影色 #1B2A6B 协调的深蓝紫） -->
+    <color name="splash_background">#FF1B2A6B</color>
 </resources>

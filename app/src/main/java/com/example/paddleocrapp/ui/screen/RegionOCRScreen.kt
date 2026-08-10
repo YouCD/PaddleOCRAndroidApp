@@ -71,7 +71,10 @@ import kotlin.math.min
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RegionOCRScreen(navController: NavHostController) {
+fun RegionOCRScreen(
+    navController: NavHostController,
+    initialImageUri: String? = null
+) {
     val context = LocalContext.current
     val viewModel: RegionOCRViewModel = viewModel()
     val recognizing by viewModel.recognizing.collectAsStateWithLifecycle()
@@ -84,6 +87,25 @@ fun RegionOCRScreen(navController: NavHostController) {
     var imageName by remember { mutableStateOf("") }
     var selection by remember { mutableStateOf<Rect?>(null) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // 从外部（分享）传入的图片自动加载
+    LaunchedEffect(initialImageUri) {
+        if (initialImageUri != null) {
+            try {
+                val uri = android.net.Uri.parse(initialImageUri)
+                val loaded = BitmapUtils.loadBitmapFromUri(context, uri)
+                if (loaded != null) {
+                    imageName = "分享图片"
+                    bitmap = loaded
+                    selection = null
+                } else {
+                    snackbarHostState.showSnackbar("无法加载分享的图片")
+                }
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar("无法加载分享的图片")
+            }
+        }
+    }
 
     val pickImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()

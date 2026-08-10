@@ -104,6 +104,10 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'com.google.code.gson:gson:2.11.0'
     implementation 'io.noties.markwon:core:4.6.2'
+    // 新版 Conscrypt TLS 实现：修复旧系统 Conscrypt 与部分 CDN 的兼容问题
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+    // dnsjava：公共 DNS 查询，规避运营商 DNS 污染导致的连接失败
+    implementation 'dnsjava:dnsjava:3.6.2'
 
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'

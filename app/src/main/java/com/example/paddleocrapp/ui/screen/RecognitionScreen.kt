@@ -1,6 +1,7 @@
 package com.example.paddleocrapp.ui.screen
 
 import androidx.activity.ComponentActivity
+import android.widget.TextView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,9 +31,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,21 +50,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
+import com.example.paddleocrapp.llm.LlmClient
+import com.example.paddleocrapp.llm.LlmConfig
 import com.example.paddleocrapp.model.PageData
 import com.example.paddleocrapp.model.RecognitionState
+import com.example.paddleocrapp.ui.Routes
 import com.example.paddleocrapp.utils.FileExporter
 import com.example.paddleocrapp.viewmodel.MainViewModel
 import com.example.paddleocrapp.viewmodel.TextResultViewModel
+import io.noties.markwon.Markwon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** 页面内 AI 修正过程状态 */
+private sealed class AiCorrectionUiState {
+    object Idle : AiCorrectionUiState()
+    object Loading : AiCorrectionUiState()
+    data class Success(val correctedText: String) : AiCorrectionUiState()
+    data class Error(val message: String) : AiCorrectionUiState()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +112,43 @@ fun RecognitionScreen(navController: NavHostController) {
 
     val successPages = (state as? RecognitionState.Success)?.pages.orEmpty()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { successPages.size })
-    var showTextSheet by remember { mutableStateOf(false) }
+
+    // 页面内 AI 修正状态（记录针对哪一页）
+    var aiPageIndex by remember { mutableStateOf(-1) }
+    var aiState by remember { mutableStateOf<AiCorrectionUiState>(AiCorrectionUiState.Idle) }
+
+    fun startAiCorrection(pageIndex: Int, originalText: String) {
+        // 未配置 AI 服务时给出明确引导，避免点击后无反馈
+        val config = LlmConfig.load(context)
+        if (!config.isValid) {
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "请先在设置页配置 AI 服务（Base URL / API Key / 模型名称）",
+                    actionLabel = "去设置"
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    navController.navigate(Routes.SETTINGS)
+                }
+            }
+            return
+        }
+
+        aiPageIndex = pageIndex
+        aiState = AiCorrectionUiState.Loading
+        scope.launch {
+            val result = LlmClient().correctText(originalText, config)
+            result.onSuccess { corrected ->
+                aiState = AiCorrectionUiState.Success(corrected)
+            }.onFailure { e ->
+                aiState = AiCorrectionUiState.Error(e.message ?: "AI 修正失败")
+            }
+        }
+    }
+
+    fun resetAiCorrection() {
+        aiPageIndex = -1
+        aiState = AiCorrectionUiState.Idle
+    }
 
     Scaffold(
         topBar = {
@@ -172,7 +226,18 @@ fun RecognitionScreen(navController: NavHostController) {
                         ) { page ->
                             PageContent(
                                 page = successPages[page],
-                                onAiCorrect = { showTextSheet = true }
+                                aiState = if (aiPageIndex == page) aiState else null,
+                                onStartAiCorrection = {
+                                    startAiCorrection(page, successPages[page].textContent)
+                                },
+                                onApplyCorrection = { corrected ->
+                                    textResultViewModel.applyCorrection(page, corrected)
+                                    resetAiCorrection()
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("已应用 AI 修正")
+                                    }
+                                },
+                                onDiscardCorrection = { resetAiCorrection() }
                             )
                         }
                     }
@@ -183,17 +248,6 @@ fun RecognitionScreen(navController: NavHostController) {
                 )
             }
         }
-    }
-
-    // 统一的识别结果弹窗（AI 修正）
-    if (showTextSheet && successPages.isNotEmpty()) {
-        val currentPage = successPages[pagerState.currentPage]
-        TextResultSheet(
-            title = "${currentPage.getFormattedPageNumber()} · AI 修正",
-            subtitle = currentPage.getImageInfo(),
-            text = currentPage.textContent,
-            onDismiss = { showTextSheet = false }
-        )
     }
 }
 
@@ -257,8 +311,13 @@ private fun ErrorContent(message: String, onBack: () -> Unit) {
 @Composable
 private fun PageContent(
     page: PageData,
-    onAiCorrect: () -> Unit
+    aiState: AiCorrectionUiState?,
+    onStartAiCorrection: () -> Unit,
+    onApplyCorrection: (String) -> Unit,
+    onDiscardCorrection: () -> Unit
 ) {
+    val hasText = page.textContent.isNotBlank() && page.errorMessage == null
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp)
@@ -294,27 +353,116 @@ private fun PageContent(
         }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = page.errorMessage?.let { "识别失败: $it" }
-                        ?: page.textContent.ifBlank { "未识别到文字" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp)
-                )
-            }
-            if (page.textContent.isNotBlank() && page.errorMessage == null) {
-                Button(
-                    onClick = onAiCorrect,
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-                ) {
-                    Icon(
-                        Icons.Default.AutoFixHigh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                SelectionContainer {
+                    Text(
+                        text = page.errorMessage?.let { "识别失败: $it" }
+                            ?: page.textContent.ifBlank { "未识别到文字" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp)
                     )
-                    Text("AI 修正", modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+
+            // ── 页面内 AI 修正区域 ──
+            when (val state = aiState) {
+                null, is AiCorrectionUiState.Idle -> {
+                    // 当前页无进行中的修正：显示入口按钮
+                    if (hasText) {
+                        Button(
+                            onClick = onStartAiCorrection,
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.AutoFixHigh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("AI 修正", modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+
+                is AiCorrectionUiState.Loading -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        Text(
+                            text = "AI 修正中，请稍候...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 10.dp)
+                        )
+                    }
+                }
+
+                is AiCorrectionUiState.Success -> {
+                    Text(
+                        text = "AI 修正预览",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)
+                    )
+                    MarkdownContent(state.correctedText)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Button(
+                            onClick = { onApplyCorrection(state.correctedText) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("应用修正") }
+                        OutlinedButton(
+                            onClick = onDiscardCorrection,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("放弃") }
+                    }
+                }
+
+                is AiCorrectionUiState.Error -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onStartAiCorrection) { Text("重试") }
+                        TextButton(onClick = onDiscardCorrection) { Text("放弃") }
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * Markdown 内容渲染（AI 修正结果以 Markdown 展示）
+ */
+@Composable
+private fun MarkdownContent(text: String) {
+    val context = LocalContext.current
+    val markwon = remember { Markwon.create(context) }
+    val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
+    Card(modifier = Modifier.fillMaxWidth()) {
+        AndroidView(
+            factory = { ctx ->
+                TextView(ctx).apply {
+                    textSize = 15f
+                    setTextIsSelectable(true)
+                    setPadding(16, 12, 16, 12)
+                    setTextColor(textColor)
+                }
+            },
+            update = { tv ->
+                tv.setTextColor(textColor)
+                markwon.setMarkdown(tv, text)
+            }
+        )
     }
 }
 

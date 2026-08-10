@@ -1,11 +1,16 @@
 package com.example.paddleocrapp.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import com.example.paddleocrapp.model.ImageItem
 import com.example.paddleocrapp.model.SortMode
+import com.example.paddleocrapp.utils.ImagePicker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * 主界面 ViewModel
@@ -17,6 +22,39 @@ class MainViewModel : ViewModel() {
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    /**
+     * 从分享/外部传入的 URI 列表创建 ImageItem 并加入列表
+     */
+    suspend fun addImagesFromUris(context: Context, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val items = withContext(Dispatchers.IO) {
+            val result = mutableListOf<ImageItem>()
+            val existingUris = _selectedImages.value.mapTo(mutableSetOf()) { it.uri.toString() }
+            var order = _selectedImages.value.size
+            for (uri in uris) {
+                if (!existingUris.add(uri.toString())) continue
+                val item = ImageItem(
+                    id = System.currentTimeMillis() + order.toLong(),
+                    uri = uri,
+                    name = "分享图片 ${order + 1}",
+                    path = uri.toString(),
+                    dateTaken = System.currentTimeMillis(),
+                    dateModified = System.currentTimeMillis(),
+                    width = 0,
+                    height = 0,
+                    size = 0L,
+                    order = order
+                )
+                result.add(item)
+                order++
+            }
+            result
+        }
+        if (items.isNotEmpty()) {
+            addImages(items)
+        }
+    }
 
     /**
      * 添加图片（按 uri 去重，避免重复添加同一张图片导致列表 key 冲突）

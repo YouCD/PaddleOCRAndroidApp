@@ -103,6 +103,31 @@ class TextResultViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /**
+     * 应用 AI 修正结果，替换指定页的识别文本
+     */
+    fun applyCorrection(pageIndex: Int, newText: String) {
+        val current = _recognitionState.value
+        if (current is RecognitionState.Success) {
+            val pages = current.pages.toMutableList()
+            if (pageIndex in pages.indices) {
+                val page = pages[pageIndex]
+                android.util.Log.d(
+                    "TextResultVM",
+                    "applyCorrection idx=$pageIndex old=${page.textContent.take(30)} new=${newText.take(30)}"
+                )
+                page.imageItem.recognizedText = newText
+                page.imageItem.isRecognized = true
+                pages[pageIndex] = page.copy(textContent = newText)
+                _recognitionState.value = RecognitionState.Success(pages)
+            } else {
+                android.util.Log.d("TextResultVM", "applyCorrection 索引越界: $pageIndex")
+            }
+        } else {
+            android.util.Log.d("TextResultVM", "applyCorrection 非 Success 状态")
+        }
+    }
+
+    /**
      * 获取所有已识别图片的更新列表
      */
     fun getUpdatedImages(): List<ImageItem> {

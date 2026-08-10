@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -21,12 +22,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,11 +56,8 @@ private sealed class AiCorrectionState {
 /**
  * 统一的识别结果弹窗
  *
- * 用于展示 OCR 识别出的文字，并支持：
- * - AI 修正（调用配置好的 LLM 服务，返回内容以 Markdown 渲染）
- * - 复制 / 分享
- *
- * 批量识别页与局部选区识别共用此组件。
+ * 用于展示 OCR 识别出的文字，并支持 AI 修正。
+ * 原始识别文字与 AI 修正结果各带独立的复制 / 分享操作。
  *
  * @param title 弹窗标题（如页码 / "识别结果"）
  * @param subtitle 可选副标题（如置信度）
@@ -87,6 +84,14 @@ fun TextResultSheet(
         clipboard.setPrimaryClip(ClipData.newPlainText("OCR 识别文字", content))
     }
 
+    fun shareContent(content: String) {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, content)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "分享识别结果"))
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -109,13 +114,39 @@ fun TextResultSheet(
                 )
             }
 
-            // 原始识别文字
-            Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            // ── 原始识别文字（自带复制 / 分享） ──
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = text.ifBlank { "未识别到文字" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp)
+                    text = "原始识别文字",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { copyToClipboard(text) }) {
+                    Icon(
+                        Icons.Default.ContentCopy,
+                        contentDescription = "复制原始文字",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = { shareContent(text) }) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = "分享原始文字",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                SelectionContainer {
+                    Text(
+                        text = text.ifBlank { "未识别到文字" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().padding(16.dp)
+                    )
+                }
             }
 
             // ── AI 修正区域 ──
@@ -166,9 +197,9 @@ fun TextResultSheet(
                 }
 
                 is AiCorrectionState.Success -> {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                    // AI 修正结果（自带复制 / 分享）
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -183,17 +214,27 @@ fun TextResultSheet(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
+                        IconButton(onClick = { shareContent(state.correctedText) }) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = "分享修正结果",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
-                    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        val textColor = MaterialTheme.colorScheme.onSurface.toArgb()
                         AndroidView(
                             factory = { ctx ->
                                 TextView(ctx).apply {
                                     textSize = 15f
                                     setTextIsSelectable(true)
                                     setPadding(16, 12, 16, 12)
+                                    setTextColor(textColor)
                                 }
                             },
                             update = { tv ->
+                                tv.setTextColor(textColor)
                                 markwon.setMarkdown(tv, state.correctedText)
                             }
                         )
@@ -201,9 +242,8 @@ fun TextResultSheet(
                 }
 
                 is AiCorrectionState.Error -> {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -217,27 +257,6 @@ fun TextResultSheet(
                         }
                     }
                 }
-            }
-
-            // ── 底部操作 ──
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { copyToClipboard(text) },
-                    modifier = Modifier.weight(1f)
-                ) { Text("复制") }
-                OutlinedButton(
-                    onClick = {
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, text)
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, "分享识别结果"))
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text("分享") }
             }
         }
     }

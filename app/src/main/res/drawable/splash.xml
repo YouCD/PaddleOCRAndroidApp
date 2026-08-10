@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="512dp"
+            android:height="512dp"
+            android:viewportWidth="512"
+            android:viewportHeight="512">
+
+            <!-- 渐变圆角方块背景（对应 logo.svg 的 bg 渐变） -->
+            <group android:name="bg">
+                <path android:pathData="M512 118 A118 118 0 0 0 394 0 H118 A118 118 0 0 0 0 118 V394 A118 118 0 0 0 118 512 H394 A118 118 0 0 0 512 394 Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:startX="0"
+                            android:startY="0"
+                            android:endX="512"
+                            android:endY="512"
+                            android:type="linear">
+                            <item android:offset="0" android:color="#FF4F7CFF" />
+                            <item android:offset="0.55" android:color="#FF6C5CE7" />
+                            <item android:offset="1" android:color="#FF8E4EF0" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+            </group>
+
+            <!-- 取景框四角 -->
+            <group android:name="corners" android:alpha="0">
+                <path
+                    android:strokeColor="#FFFFFFFF"
+                    android:strokeWidth="14"
+                    android:strokeLineCap="round"
+                    android:pathData="M100 182 V114 Q100 76 138 76 H206" />
+                <path
+                    android:strokeColor="#FFFFFFFF"
+                    android:strokeWidth="14"
+                    android:strokeLineCap="round"
+                    android:pathData="M306 76 H374 Q412 76 412 114 V182" />
+                <path
+                    android:strokeColor="#FFFFFFFF"
+                    android:strokeWidth="14"
+                    android:strokeLineCap="round"
+                    android:pathData="M412 330 V398 Q412 436 374 436 H306" />
+                <path
+                    android:strokeColor="#FFFFFFFF"
+                    android:strokeWidth="14"
+                    android:strokeLineCap="round"
+                    android:pathData="M206 436 H138 Q100 436 100 398 V330" />
+            </group>
+
+            <!-- 文档卡片 -->
+            <group android:name="card" android:alpha="0">
+                <path
+                    android:fillColor="#FFFFFFFF"
+                    android:pathData="M146 118 h220 a24 24 0 0 1 24 24 v228 a24 24 0 0 1 -24 24 h-220 a24 24 0 0 1 -24 -24 v-228 a24 24 0 0 1 24 -24 z" />
+            </group>
+
+            <!-- 文本行 -->
+            <group android:name="textlines" android:alpha="0">
+                <path
+                    android:fillColor="#FFC9D4EA"
+                    android:pathData="M178 156 h120 a7 7 0 0 1 7 7 a7 7 0 0 1 -7 7 h-120 a7 7 0 0 1 -7 -7 a7 7 0 0 1 7 -7 z" />
+                <path
+                    android:fillColor="#FFC9D4EA"
+                    android:pathData="M178 184 h156 a7 7 0 0 1 7 7 a7 7 0 0 1 -7 7 h-156 a7 7 0 0 1 -7 -7 a7 7 0 0 1 7 -7 z" />
+                <path
+                    android:fillColor="#FFC9D4EA"
+                    android:pathData="M178 212 h140 a7 7 0 0 1 7 7 a7 7 0 0 1 -7 7 h-140 a7 7 0 0 1 -7 -7 a7 7 0 0 1 7 -7 z" />
+                <path
+                    android:fillColor="#FFC9D4EA"
+                    android:pathData="M266 262 h68 a7 7 0 0 1 7 7 a7 7 0 0 1 -7 7 h-68 a7 7 0 0 1 -7 -7 a7 7 0 0 1 7 -7 z" />
+                <path
+                    android:fillColor="#FFC9D4EA"
+                    android:pathData="M266 290 h48 a7 7 0 0 1 7 7 a7 7 0 0 1 -7 7 h-48 a7 7 0 0 1 -7 -7 a7 7 0 0 1 7 -7 z" />
+                <path
+                    android:fillColor="#FFC9D4EA"
+                    android:pathData="M178 342 h156 a7 7 0 0 1 7 7 a7 7 0 0 1 -7 7 h-156 a7 7 0 0 1 -7 -7 a7 7 0 0 1 7 -7 z" />
+            </group>
+
+            <!-- 识别框 + 字母 A -->
+            <group android:name="rec_a" android:alpha="0">
+                <path
+                    android:strokeColor="#FF00C2FF"
+                    android:strokeWidth="6"
+                    android:fillColor="#00000000"
+                    android:pathData="M178 264 a12 12 0 0 1 12 -12 h48 a12 12 0 0 1 12 12 v48 a12 12 0 0 1 -12 12 h-48 a12 12 0 0 1 -12 -12 z" />
+                <path
+                    android:strokeColor="#FF33415C"
+                    android:strokeWidth="7"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:fillColor="#00000000"
+                    android:pathData="M194 310 L214 266 L234 310 M202 296 H226" />
+            </group>
+
+            <!-- 扫描光束（对应 logo.svg 的 beam 渐变） -->
+            <group android:name="beam" android:alpha="0" android:translateY="-240">
+                <!-- 外发光条 -->
+                <path android:pathData="M84 283 h344 a5 5 0 0 1 5 5 a5 5 0 0 1 -5 5 h-344 a5 5 0 0 1 -5 -5 a5 5 0 0 1 5 -5 z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:startX="84"
+                            android:startY="0"
+                            android:endX="428"
+                            android:endY="0"
+                            android:type="linear">
+                            <item android:offset="0" android:color="#6600E5FF" />
+                            <item android:offset="0.15" android:color="#CC00E5FF" />
+                            <item android:offset="0.85" android:color="#CC6FF7FF" />
+                            <item android:offset="1" android:color="#6600E5FF" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+                <!-- 中心主条 -->
+                <path android:pathData="M84 285 h344 a3 3 0 0 1 3 3 a3 3 0 0 1 -3 3 h-344 a3 3 0 0 1 -3 -3 a3 3 0 0 1 3 -3 z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:startX="84"
+                            android:startY="0"
+                            android:endX="428"
+                            android:endY="0"
+                            android:type="linear">
+                            <item android:offset="0" android:color="#FF00E5FF" />
+                            <item android:offset="0.15" android:color="#FF00E5FF" />
+                            <item android:offset="0.85" android:color="#FF6FF7FF" />
+                            <item android:offset="1" android:color="#FF00E5FF" />
+                        </gradient>
+                    </aapt:attr>
+                </path>
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <!-- 取景框渐现 -->
+    <target android:name="corners">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="alpha"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:duration="250"
+                android:startOffset="0"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+
+    <!-- 文档卡片渐现 -->
+    <target android:name="card">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="alpha"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:duration="250"
+                android:startOffset="200"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+
+    <!-- 文本行渐现 -->
+    <target android:name="textlines">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="alpha"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:duration="250"
+                android:startOffset="300"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+
+    <!-- 识别框渐现 -->
+    <target android:name="rec_a">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="alpha"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:duration="250"
+                android:startOffset="350"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+
+    <!-- 扫描光束渐现 -->
+    <target android:name="beam">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="alpha"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:duration="150"
+                android:startOffset="400"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+
+    <!-- 扫描光束从卡片上方扫到下方 -->
+    <target android:name="beam">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:propertyName="translateY"
+                android:valueFrom="-240"
+                android:valueTo="130"
+                android:duration="350"
+                android:startOffset="400"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+</animated-vector>
