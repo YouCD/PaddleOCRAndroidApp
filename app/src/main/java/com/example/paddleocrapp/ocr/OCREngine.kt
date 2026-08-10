@@ -5,15 +5,17 @@ import android.graphics.Matrix
 import android.util.Log
 import java.io.BufferedReader
 import java.io.File
-import java.io.FileReader
+import java.io.FileInputStream
+import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
 
 /**
- * OCR 引擎 - 完整的 PaddleOCR 流水线
+ * OCR 引擎 - 完整的 PP-OCRv6 流水线
  *
  * 实现完整的 OCR 识别流程：
  * 1. 文本检测（DB 算法）：检测图像中的文本区域
- * 2. 方向分类：判断文本是否需要旋转 180 度
- * 3. 文本识别（CRNN + CTC）：识别每个文本区域中的文字内容
+ * 2. 文本识别（SVTR + CTC）：识别每个文本区域中的文字内容
+ *    （PP-OCRv6 不提供方向分类模型，省略方向分类步骤）
  *
  * 使用方式：
  * 1. 创建 OCREngine 实例，传入 OCRConfig 配置
@@ -27,13 +29,10 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
     }
 
     /** 检测模型预测器 */
-    private val detPredictor = PaddleLitePredictor()
+    private val detPredictor = OnnxPredictor()
 
     /** 识别模型预测器 */
-    private val recPredictor = PaddleLitePredictor()
-
-    /** 方向分类模型预测器 */
-    private val clsPredictor = PaddleLitePredictor()
+    private val recPredictor = OnnxPredictor()
 
     /** 字典标签列表（索引 -> 字符） */
     private var labels: List<String> = emptyList()
@@ -44,10 +43,7 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
     /** DB 文本检测器 */
     private var detector: Detector? = null
 
-    /** 方向分类器 */
-    private var classifier: Classifier? = null
-
-    /** CRNN 文本识别器 */
+    /** 文本识别器 */
     private var recognizer: Recognizer? = null
 
     /**
@@ -83,16 +79,7 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
         }
         Log.i(TAG, "识别模型加载成功")
 
-        // 第四步：加载方向分类模型（可选）
-        if (config.useDirectionClassify) {
-            if (!clsPredictor.loadModel(config.clsModelPath, config.cpuThreadNum)) {
-                Log.e(TAG, "方向分类模型加载失败: ${config.clsModelPath}")
-                return false
-            }
-            Log.i(TAG, "方向分类模型加载成功")
-        }
-
-        // 第五步：创建检测器、分类器和识别器实例
+        // 第三步：创建检测器和识别器实例
         detector = Detector(
             predictor = detPredictor,
             maxSideLen = config.maxSideLen,
@@ -101,15 +88,6 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
             detDbUnclipRatio = config.detDbUnclipRatio,
             detDbUseDilate = config.detDbUseDilate
         )
-
-        classifier = if (config.useDirectionClassify) {
-            Classifier(
-                predictor = clsPredictor,
-                clsThresh = config.clsThresh
-            )
-        } else {
-            null
-        }
 
         recognizer = Recognizer(
             predictor = recPredictor,
@@ -162,8 +140,8 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
         // Stage 2: 对每个文本框进行分类 + 识别
         val textResults = mutableListOf<Pair<String, Float>>()
 
-        // 按从下到上的顺序遍历文本框（y 坐标从大到小）
-        val sortedBoxes = boxes.sortedByDescending { box ->
+        // 按从上到下的顺序遍历文本框（y 坐标从小到大）
+        val sortedBoxes = boxes.sortedBy { box ->
             (box.points[1] + box.points[3] + box.points[5] + box.points[7]) / 4f
         }
 
@@ -171,15 +149,10 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
             Log.d(TAG, "处理文本框 ${index + 1}/${sortedBoxes.size}")
 
             // 裁剪文本区域（使用透视变换）
-            var cropBitmap = cropFromBitmap(preprocessedBitmap, box)
+            val cropBitmap = cropFromBitmap(preprocessedBitmap, box)
             if (cropBitmap == null) {
                 Log.w(TAG, "裁剪文本框失败，跳过")
                 continue
-            }
-
-            // 方向分类（可选）
-            if (classifier != null) {
-                cropBitmap = classifier!!.classify(cropBitmap)
             }
 
             // 文本识别
@@ -364,10 +337,13 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
     }
 
     /**
-     * 加载字典文件
+     * 加载字典文件并构建 CTC 标签表
      *
-     * 字典文件格式：每行一个字符，第一行为空白字符（blank）。
-     * 字典的索引对应 CTC 解码时的字符类别。
+     * PP-OCRv6 识别模型输出维度 = 1(blank) + 字典字符数 + 1(空格)，
+     * 因此标签表构建规则与 PaddleOCR CTCLabelDecode 保持一致：
+     * - index 0：blank 占位符（解码时跳过）
+     * - index 1..N：字典中的字符（ppocrv6_dict.txt，UTF-8，每行一个字符）
+     * - index N+1：空格字符（模型输出维度的最后一位）
      *
      * @param labelPath 字典文件路径
      * @return 字符列表，加载失败返回空列表
@@ -381,15 +357,21 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
             }
 
             val labels = mutableListOf<String>()
-            BufferedReader(FileReader(file)).use { reader ->
+            // index 0：blank 占位符（CTC 解码时跳过）
+            labels.add("")
+
+            // 读取字典字符（UTF-8，保留行内容）
+            BufferedReader(InputStreamReader(FileInputStream(file), StandardCharsets.UTF_8)).use { reader ->
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
-                    // 去除首尾空白字符，但保留中间的空格
-                    labels.add(line!!.trim())
+                    labels.add(line!!.replace("\r", ""))
                 }
             }
 
-            Log.d(TAG, "字典加载完成: ${labels.size} 个字符")
+            // 末尾追加空格字符（对应模型输出维度的最后一位）
+            labels.add(" ")
+
+            Log.d(TAG, "标签表构建完成: ${labels.size} 个类别")
             labels
         } catch (e: Exception) {
             Log.e(TAG, "加载字典失败: $labelPath", e)
@@ -400,18 +382,16 @@ class OCREngine(private val config: OCRConfig) : OCRManager.OCREngineInterface {
     /**
      * 释放所有资源
      *
-     * 释放检测模型、识别模型和分类模型的预测器资源
+     * 释放检测模型和识别模型的预测器资源
      */
     override fun release() {
         Log.i(TAG, "释放 OCR 引擎资源")
 
         detector = null
-        classifier = null
         recognizer = null
 
         detPredictor.release()
         recPredictor.release()
-        clsPredictor.release()
 
         labels = emptyList()
         isInitialized = false

@@ -11,7 +11,7 @@ import java.io.FileOutputStream
 /**
  * OCR 管理器 - 负责引擎初始化和图片识别
  *
- * 优先使用 Paddle Lite 引擎（如果 .so 可用），
+ * 优先使用 PP-OCRv6 ONNX Runtime 引擎（如果模型文件就绪），
  * 否则降级使用 Google ML Kit 引擎。
  */
 class OCRManager(private val context: Context) {
@@ -19,6 +19,13 @@ class OCRManager(private val context: Context) {
     companion object {
         private const val TAG = "OCRManager"
         private const val MODEL_DIR = "models"
+
+        /** 内置模型文件清单 */
+        private val MODEL_FILES = listOf(
+            "PP-OCRv6_medium_det.onnx",
+            "PP-OCRv6_medium_rec.onnx",
+            "ppocrv6_dict.txt"
+        )
     }
 
     /** OCR 引擎接口 */
@@ -49,20 +56,19 @@ class OCRManager(private val context: Context) {
         try {
             Log.i(TAG, "开始初始化 OCR 管理器...")
 
-            // 方案1: 尝试 Paddle Lite 引擎
-            if (PaddleLiteLoader.ensureLoaded()) {
-                Log.i(TAG, "尝试使用 Paddle Lite 引擎...")
-                val paddleEngine = createPaddleLiteEngine()
-                if (paddleEngine != null && paddleEngine.initialize()) {
-                    engine = paddleEngine
-                    engineName = "Paddle OCR"
-                    isInitialized = true
-                    Log.i(TAG, "Paddle Lite 引擎初始化成功")
-                    return@withContext true
-                }
-                paddleEngine?.release()
-                Log.w(TAG, "Paddle Lite 引擎初始化失败，降级到 ML Kit")
+            // 方案1: 尝试 PP-OCRv6 ONNX 引擎
+            Log.i(TAG, "尝试使用 PP-OCRv6 ONNX Runtime 引擎...")
+            val paddleEngine = createPaddleEngine()
+            if (paddleEngine != null && paddleEngine.initialize()) {
+                engine = paddleEngine
+                engineName = "PP-OCRv6"
+                isInitialized = true
+                initErrorMessage = null
+                Log.i(TAG, "PP-OCRv6 引擎初始化成功")
+                return@withContext true
             }
+            paddleEngine?.release()
+            Log.w(TAG, "PP-OCRv6 引擎初始化失败，降级到 ML Kit")
 
             // 方案2: 使用 ML Kit 引擎
             Log.i(TAG, "使用 Google ML Kit 引擎...")
@@ -116,42 +122,34 @@ class OCRManager(private val context: Context) {
     fun isReady(): Boolean = isInitialized
 
     /**
-     * 创建 Paddle Lite 引擎（如果模型文件就绪）
+     * 创建 PP-OCRv6 ONNX 引擎（如果模型文件就绪）
      */
-    private fun createPaddleLiteEngine(): OCREngine? {
+    private fun createPaddleEngine(): OCREngine? {
         return try {
+            // 确保模型文件已从 assets 复制到 filesDir
+            copyModelFilesFromAssets()
+
             val modelDir = File(context.filesDir, MODEL_DIR)
-            val detModel = File(modelDir, "ch_PP-OCRv4_mobile_det.nb")
-            val recModel = File(modelDir, "ch_PP-OCRv4_mobile_rec.nb")
-            val clsModel = File(modelDir, "ch_PP-OCRv4_mobile_cls.nb")
-            val labelFile = File(modelDir, "ppocr_keys_v1.txt")
+            val detModel = File(modelDir, "PP-OCRv6_medium_det.onnx")
+            val recModel = File(modelDir, "PP-OCRv6_medium_rec.onnx")
+            val labelFile = File(modelDir, "ppocrv6_dict.txt")
 
             // 检查所有模型文件是否存在
-            if (!detModel.exists() || !recModel.exists() || !clsModel.exists() || !labelFile.exists()) {
-                // 尝试从 assets 复制
-                copyModelFilesFromAssets()
-            }
-
-            // 再次检查
-            if (!detModel.exists() || !recModel.exists() || !clsModel.exists() || !labelFile.exists()) {
-                Log.w(TAG, "Paddle OCR 模型文件不完整")
+            if (!detModel.exists() || !recModel.exists() || !labelFile.exists()) {
+                Log.w(TAG, "PP-OCRv6 模型文件不完整")
                 return null
             }
 
             val config = OCRConfig(
                 detModelPath = detModel.absolutePath,
                 recModelPath = recModel.absolutePath,
-                clsModelPath = clsModel.absolutePath,
                 labelPath = labelFile.absolutePath,
                 cpuThreadNum = minOf(Runtime.getRuntime().availableProcessors(), 4)
             )
 
-            // 注意: OCREngine 需要 PaddleLitePredictor 的 native 方法
-            // 当 .so 存在但 native 方法未注册时，这里会失败
-            // 这是预期的 - 我们会降级到 ML Kit
             OCREngine(config)
         } catch (e: Exception) {
-            Log.w(TAG, "创建 Paddle Lite 引擎失败: ${e.message}")
+            Log.w(TAG, "创建 PP-OCRv6 引擎失败: ${e.message}")
             null
         }
     }
@@ -163,14 +161,7 @@ class OCRManager(private val context: Context) {
         val modelDir = File(context.filesDir, MODEL_DIR)
         if (!modelDir.exists()) modelDir.mkdirs()
 
-        val files = listOf(
-            "ch_PP-OCRv4_mobile_det.nb",
-            "ch_PP-OCRv4_mobile_rec.nb",
-            "ch_PP-OCRv4_mobile_cls.nb",
-            "ppocr_keys_v1.txt"
-        )
-
-        for (filename in files) {
+        for (filename in MODEL_FILES) {
             val destFile = File(modelDir, filename)
             if (!destFile.exists() || destFile.length() == 0L) {
                 try {

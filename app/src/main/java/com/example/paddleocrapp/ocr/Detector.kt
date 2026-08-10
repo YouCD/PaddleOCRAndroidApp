@@ -4,24 +4,27 @@ import android.graphics.Bitmap
 import android.util.Log
 
 /**
- * DB（Differentiable Binarization）文本检测器
+ * DB（Differentiable Binarization）文本检测器（PP-OCRv6 Det）
  *
  * 实现 PaddleOCR 的 DB 文本检测算法，包括：
- * 1. 预处理：图像缩放（长边限制 + 32倍数对齐）、归一化、NHWC->NCHW 转换
- * 2. 推理：调用 Paddle Lite 预测器执行 DB 模型推理
+ * 1. 预处理：图像缩放（长边限制 limit_side_len=736 + 32倍数对齐）、归一化、NHWC->NCHW 转换
+ * 2. 推理：调用 ONNX Runtime 预测器执行 DB 模型推理
  * 3. 后处理：二值化、轮廓查找、最小外接矩形、BoxScoreFast、Unclip（Vatti clipping）、
  *    坐标映射回原图、过滤
  *
  * DB 算法核心思想：
  * - 通过可微分二值化操作学习文本区域的边界
  * - 使用 Vatti clipping 算法扩展文本框以获得更完整的文本区域
+ *
+ * 注意：PP-OCRv6 检测模型输出的是全分辨率概率图（与输入同尺寸），
+ * 后处理直接从输出形状读取高度宽度，无需缩放。
  */
 class Detector(
-    private val predictor: PaddleLitePredictor,
-    private val maxSideLen: Int = 960,
-    private val detDbThresh: Float = 0.3f,
-    private val detDbBoxThresh: Float = 0.5f,
-    private val detDbUnclipRatio: Float = 1.6f,
+    private val predictor: OnnxPredictor,
+    private val maxSideLen: Int = 736,
+    private val detDbThresh: Float = 0.2f,
+    private val detDbBoxThresh: Float = 0.45f,
+    private val detDbUnclipRatio: Float = 1.4f,
     private val detDbUseDilate: Boolean = false
 ) {
     companion object {
@@ -34,7 +37,6 @@ class Detector(
         private val DET_STD = floatArrayOf(0.229f, 0.224f, 0.225f)
 
         /** 尺寸对齐因子，宽高需要对齐到此值的倍数 */
-        private const val LIMIT_MAX_SIDE_LEN = 960
         private const val LIMIT_MIN_SIDE_LEN = 32
     }
 

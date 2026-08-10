@@ -2,26 +2,24 @@ package com.example.paddleocrapp.ocr
 
 import android.graphics.Bitmap
 import android.util.Log
+import kotlin.math.ceil
 
 /**
- * CRNN 文本识别器
+ * 文本识别器（PP-OCRv6 Rec）
  *
- * 实现 CRNN（Convolutional Recurrent Neural Network）+ CTC（Connectionist Temporal Classification）
- * 解码的文本识别算法。
+ * 基于 PP-OCRv6_medium_rec 模型（LightSVTR 颈部 + CTC 解码）。
  *
  * 处理流程：
- * 1. 预处理：resize 到 32x320，归一化，NHWC->NCHW
- * 2. 推理：调用 Paddle Lite 预测器执行 CRNN 模型推理
+ * 1. 预处理：等比缩放到高度 48（宽度按宽高比动态，最大 recImageWidth），
+ *    归一化 (pixel - 0.5) / 0.5，NHWC -> NCHW
+ * 2. 推理：调用 ONNX Runtime 预测器执行识别模型推理
  * 3. CTC 贪心解码：遍历时间步取 argmax，跳过 blank 和连续重复字符，通过字典查找字符
- *
- * CRNN 网络结构：
- * CNN（特征提取）-> BiLSTM（序列建模）-> CTC（解码）
  */
 class Recognizer(
-    private val predictor: PaddleLitePredictor,
+    private val predictor: OnnxPredictor,
     private val labels: List<String>,
-    private val recImageHeight: Int = 32,
-    private val recImageWidth: Int = 320
+    private val recImageHeight: Int = 48,
+    private val recImageWidth: Int = 640
 ) {
     companion object {
         private const val TAG = "Recognizer"
@@ -72,7 +70,9 @@ class Recognizer(
      * 预处理文本图像
      *
      * 步骤：
-     * 1. Resize 到 recImageHeight x recImageWidth（32 x 320）
+     * 1. 等比缩放：高度固定为 recImageHeight（48），宽度按原图宽高比动态计算
+     *    resized_w = ceil(48 * ratio)，最大不超过 recImageWidth（640），
+     *    避免固定宽度拉伸导致的字符形变
      * 2. 归一化：(pixel - 0.5) / 0.5，将像素值从 [0,1] 映射到 [-1, 1]
      * 3. NHWC -> NCHW 格式转换
      *
@@ -81,17 +81,26 @@ class Recognizer(
      */
     private fun preprocess(bitmap: Bitmap): Pair<FloatArray?, LongArray> {
         return try {
-            // Resize 到识别模型输入尺寸
+            // 等比缩放：高度固定，宽度按宽高比动态计算（受限于最大宽度）
+            val ratio = bitmap.width.toFloat() / bitmap.height.toFloat()
+            var resizedWidth = ceil(recImageHeight * ratio).toInt()
+            if (resizedWidth > recImageWidth) {
+                resizedWidth = recImageWidth
+            }
+            if (resizedWidth < 16) {
+                resizedWidth = 16
+            }
+
             val resizedBitmap = Bitmap.createScaledBitmap(
-                bitmap, recImageWidth, recImageHeight, true
+                bitmap, resizedWidth, recImageHeight, true
             )
 
             // 提取像素数据
-            val pixels = IntArray(recImageWidth * recImageHeight)
-            resizedBitmap.getPixels(pixels, 0, recImageWidth, 0, 0, recImageWidth, recImageHeight)
+            val pixels = IntArray(resizedWidth * recImageHeight)
+            resizedBitmap.getPixels(pixels, 0, resizedWidth, 0, 0, resizedWidth, recImageHeight)
 
             // 转换为 float 数组，NHWC -> NCHW
-            val channelSize = recImageWidth * recImageHeight
+            val channelSize = resizedWidth * recImageHeight
             val inputData = FloatArray(3 * channelSize)
 
             for (i in pixels.indices) {
@@ -114,7 +123,7 @@ class Recognizer(
             }
 
             // 输入形状：[batch, channel, height, width]
-            val shape = longArrayOf(1, 3, recImageHeight.toLong(), recImageWidth.toLong())
+            val shape = longArrayOf(1, 3, recImageHeight.toLong(), resizedWidth.toLong())
 
             Pair(inputData, shape)
         } catch (e: Exception) {
@@ -188,7 +197,10 @@ class Recognizer(
             }
 
             // 跳过 blank 标签（CTC blank index = 0）
+            // 注意：blank 会分隔重复字符，必须重置 lastIndex，
+            // 否则 "谢 blank 谢" 这样的输出会被错误去重成单个 "谢"
             if (maxIndex == CTC_BLANK_INDEX) {
+                lastIndex = -1
                 continue
             }
 

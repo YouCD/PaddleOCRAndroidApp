@@ -8,14 +8,14 @@
 - **按拍摄顺序排序**：自动读取图片 EXIF 拍摄时间，按拍摄先后顺序排列
 - **手动拖拽排序**：支持长按拖拽调整图片顺序
 - **分页展示结果**：每张图片对应一页，左右滑动查看
-- **OCR 文字识别**：基于 PaddleOCR 的离线文字识别
+- **OCR 文字识别**：基于 PP-OCRv6 的离线文字识别
 - **导出分享**：支持保存为文本文件、分享、复制到剪贴板
 
 ## 技术架构
 
 | 层级 | 技术 |
 |------|------|
-| OCR 引擎 | PaddleOCR + Paddle-Lite |
+| OCR 引擎 | PP-OCRv6 (ONNX Runtime) |
 | 开发语言 | Kotlin |
 | UI 框架 | Android Material Design 3 |
 | 架构模式 | MVVM |
@@ -28,13 +28,13 @@
 PaddleOCRAndroidApp/
 ├── app/
 │   ├── src/main/
-│   │   ├── cpp/                    # JNI Native 层
-│   │   │   ├── CMakeLists.txt
-│   │   │   └── ocr_native.cpp     # Paddle-Lite 推理封装
 │   │   ├── java/com/example/paddleocrapp/
 │   │   │   ├── ocr/
-│   │   │   │   ├── OCRNative.kt   # JNI 接口
-│   │   │   │   └── OCRManager.kt  # OCR 管理器
+│   │   │   │   ├── OnnxPredictor.kt # ONNX Runtime 推理封装
+│   │   │   │   ├── Detector.kt      # DB 文本检测
+│   │   │   │   ├── Recognizer.kt    # SVTR+CTC 文本识别
+│   │   │   │   ├── OCREngine.kt     # OCR 流水线编排
+│   │   │   │   └── OCRManager.kt    # OCR 管理器
 │   │   │   ├── model/
 │   │   │   │   ├── ImageItem.kt   # 图片数据模型
 │   │   │   │   └── PageData.kt    # 分页数据模型
@@ -55,7 +55,7 @@ PaddleOCRAndroidApp/
 │   │   │       ├── PermissionHelper.kt
 │   │   │       └── FileExporter.kt
 │   │   ├── res/                    # 布局和资源文件
-│   │   └── assets/models/          # 模型文件目录
+│   │   └── assets/models/          # 模型文件目录（ONNX 格式）
 │   └── build.gradle
 ├── build.gradle
 └── settings.gradle
@@ -65,37 +65,51 @@ PaddleOCRAndroidApp/
 
 - Android Studio Arctic Fox (2020.3.1) 或更高版本
 - Android SDK 24+
-- NDK r21+
-- CMake 3.10.2+
 
 ## 模型准备
 
-1. 下载 PaddleOCR 预训练模型：
-   - 文本检测模型：`ch_PP-OCRv4_det_slim_infer`
-   - 文本识别模型：`ch_PP-OCRv4_rec_slim_infer`
-   - 方向分类模型：`ch_ppocr_mobile_v2.0_cls_slim_infer`
+本项目内置 PP-OCRv6 官方 ONNX 推理模型（位于 `app/src/main/assets/models/`），如需自行下载，步骤如下：
 
-2. 使用 paddle_lite_opt 工具转换为 .nb 格式：
+### 1. 下载模型文件
+
+官方 ONNX 模型托管在 Hugging Face，字典在 PaddleOCR 官方 GitHub 仓库：
+
 ```bash
-pip install paddlelite
+# 文本检测模型（约 62MB）
+curl -L -o app/src/main/assets/models/PP-OCRv6_medium_det.onnx \
+  https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx
 
-paddle_lite_opt \
-  --model_file=./ch_PP-OCRv4_det_slim_infer/inference.pdmodel \
-  --param_file=./ch_PP-OCRv4_det_slim_infer/inference.pdiparams \
-  --optimize_out=./ch_PP-OCRv4_det_slim_opt \
-  --valid_targets=arm \
-  --optimize_out_type=naive_buffer
+# 文本识别模型（约 76.5MB）
+curl -L -o app/src/main/assets/models/PP-OCRv6_medium_rec.onnx \
+  https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx
+
+# 中文字典（18708 字符）
+curl -L -o app/src/main/assets/models/ppocrv6_dict.txt \
+  https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/main/ppocr/utils/dict/ppocrv6_dict.txt
 ```
 
-3. 将转换后的 .nb 模型文件放入 `app/src/main/assets/models/` 目录
+浏览器下载入口：
+- 检测模型：https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx
+- 识别模型：https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx
 
-4. 下载标签文件 `ppocr_keys_v1.txt` 放入同一目录
+### 2. 校验文件
+
+```bash
+md5sum app/src/main/assets/models/PP-OCRv6_medium_rec.onnx app/src/main/assets/models/ppocrv6_dict.txt
+```
+
+| 文件 | md5 |
+|------|-----|
+| PP-OCRv6_medium_rec.onnx | `2e23144eb0947b80041f9784587ba44d` |
+| ppocrv6_dict.txt | `68c581dfdd791747b70eb3ac2b35233d` |
+
+det 模型 sha256 校验值：`eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1`
 
 ## 编译运行
 
 1. 克隆项目并导入 Android Studio
 2. 同步 Gradle 依赖
-3. 连接 Android 设备（arm64-v8a 或 armeabi-v7a）
+3. 连接 Android 设备（arm64-v8a）
 4. 点击 Run 运行
 
 ## 使用说明
@@ -108,12 +122,12 @@ paddle_lite_opt \
 
 ## 注意事项
 
-- 首次运行需要加载模型文件，可能需要几秒钟
-- 模型文件较大，建议仅在 WiFi 环境下下载
+- 首次运行需要从 assets 复制模型文件到应用私有目录，可能需要几秒钟
+- 模型文件较大（约 140MB），APK 体积相应较大
 - 识别精度受图片质量影响，建议使用清晰的拍摄图片
 
 ## 参考资源
 
 - [PaddleOCR 官方文档](https://www.paddleocr.ai/)
-- [Paddle-Lite 文档](https://paddle-lite.readthedocs.io/)
 - [PaddleOCR GitHub](https://github.com/PaddlePaddle/PaddleOCR)
+- [ONNX Runtime Android](https://onnxruntime.ai/)
