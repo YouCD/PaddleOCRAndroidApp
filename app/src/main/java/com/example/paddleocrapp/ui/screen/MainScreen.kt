@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -119,6 +120,9 @@ fun MainScreen(navController: NavHostController) {
             CenterAlignedTopAppBar(
                 title = { Text("PaddleOCR 图片转文字") },
                 actions = {
+                    IconButton(onClick = { navController.navigate(Routes.CAMERA) }) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = "拍照识别")
+                    }
                     IconButton(onClick = { navController.navigate(Routes.REGION_OCR) }) {
                         Icon(Icons.Default.Crop, contentDescription = "选区识别")
                     }

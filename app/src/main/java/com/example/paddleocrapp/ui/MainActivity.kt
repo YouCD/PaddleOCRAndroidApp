@@ -45,6 +45,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.paddleocrapp.R
+import com.example.paddleocrapp.ui.screen.CameraScreen
 import com.example.paddleocrapp.ui.screen.MainScreen
 import com.example.paddleocrapp.ui.screen.RecognitionScreen
 import com.example.paddleocrapp.ui.screen.RegionOCRScreen
@@ -59,6 +60,7 @@ object Routes {
     const val MAIN = "main"
     const val RECOGNITION = "recognition"
     const val REGION_OCR = "region_ocr"
+    const val CAMERA = "camera"
     const val SETTINGS = "settings"
 }
 
@@ -253,6 +255,7 @@ fun AppNavHost(navController: NavHostController) {
             val imageUri = entry.arguments?.getString("imageUri")
             RegionOCRScreen(navController, initialImageUri = imageUri)
         }
+        composable(Routes.CAMERA) { CameraScreen(navController) }
         composable(Routes.SETTINGS) { SettingsScreen(navController) }
     }
 }
