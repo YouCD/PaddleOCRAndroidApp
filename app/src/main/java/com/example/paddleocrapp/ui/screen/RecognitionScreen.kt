@@ -59,7 +59,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.example.paddleocrapp.llm.LlmClient
 import com.example.paddleocrapp.llm.LlmConfig
 import com.example.paddleocrapp.model.PageData
