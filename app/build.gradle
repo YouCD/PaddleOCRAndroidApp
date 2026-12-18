@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.example.paddleocrapp'
+    namespace 'online.youcd.paddleocr'
     compileSdk 37
 
     defaultConfig {
-        applicationId "com.example.paddleocrapp"
+        applicationId "online.youcd.paddleocr"
         minSdk 24
         targetSdk 36
         versionCode 13
