@@ -130,6 +130,7 @@ internal fun AiServiceGroup(
     model: String,
     prompt: String,
     thinkingEnabled: Boolean,
+    visionEnabled: Boolean,
     provider: String,
     connExpanded: Boolean,
     modelExpanded: Boolean,
@@ -146,6 +147,7 @@ internal fun AiServiceGroup(
     onModelChange: (String) -> Unit,
     onPromptChange: (String) -> Unit,
     onThinkingChange: (Boolean) -> Unit,
+    onVisionChange: (Boolean) -> Unit,
     onRestoreDefaults: () -> Unit,
     onFetchModels: () -> Unit
 ) {
@@ -321,6 +323,29 @@ internal fun AiServiceGroup(
                     Switch(
                         checked = thinkingEnabled,
                         onCheckedChange = onThinkingChange,
+                        colors = androidx.compose.material3.SwitchDefaults.colors(
+                            checkedThumbColor = Sc.brandBlue,
+                            checkedTrackColor = Sc.brandBlue.copy(alpha = 0.4f)
+                        )
+                    )
+                }
+
+                // 视觉模式：将原图随请求发送给多模态模型
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("发送原图给模型", style = MaterialTheme.typography.bodyMedium, color = Sc.textPrimary)
+                        Text(
+                            text = "需模型支持图片输入（如 qwen-vl / GPT-4o），结合原图修正识别结果，请求体积更大",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Sc.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = visionEnabled,
+                        onCheckedChange = onVisionChange,
                         colors = androidx.compose.material3.SwitchDefaults.colors(
                             checkedThumbColor = Sc.brandBlue,
                             checkedTrackColor = Sc.brandBlue.copy(alpha = 0.4f)

@@ -69,6 +69,7 @@ fun SettingsScreen(navController: NavHostController) {
         mutableStateOf(prefs.getString("ai_prompt", LlmConfig.DEFAULT_PROMPT) ?: LlmConfig.DEFAULT_PROMPT)
     }
     var aiThinking by remember { mutableStateOf(prefs.getBoolean("ai_thinking", false)) }
+    var aiVision by remember { mutableStateOf(prefs.getBoolean("ai_vision", false)) }
 
     // 当前服务商（仅支持 OpenAI 兼容接口）
     var aiProvider by remember {
@@ -133,7 +134,8 @@ fun SettingsScreen(navController: NavHostController) {
             apiKey = aiApiKey.trim(),
             model = aiModel.trim(),
             prompt = aiPrompt,
-            thinkingEnabled = aiThinking
+            thinkingEnabled = aiThinking,
+            visionEnabled = aiVision
         )
         if (!config.isValid) {
             aiTestState = AiTestState.Error("请先填写 Base URL / API Key / 模型名称")
@@ -152,8 +154,9 @@ fun SettingsScreen(navController: NavHostController) {
         }
     }
 
-    // 进入页面或配置变化后自动检测连接状态
+    // 进入页面或配置变化后自动检测连接状态（600ms 防抖，避免每敲一个字符就发一次请求）
     LaunchedEffect(aiBaseUrl, aiApiKey, aiModel) {
+        kotlinx.coroutines.delay(600)
         if (aiBaseUrl.isNotBlank() && aiApiKey.isNotBlank() && aiModel.isNotBlank()) {
             testAiConnection()
         }
@@ -199,11 +202,13 @@ fun SettingsScreen(navController: NavHostController) {
         aiModel = "deepseek-v4-flash"
         aiPrompt = LlmConfig.DEFAULT_PROMPT
         aiThinking = false
+        aiVision = false
         save("ai_base_url", aiBaseUrl)
         save("ai_api_key", aiApiKey)
         save("ai_model", aiModel)
         save("ai_prompt", aiPrompt)
         save("ai_thinking", false)
+        save("ai_vision", false)
     }
 
     // 当前支持的配置分组（未来在此扩展）
@@ -301,6 +306,7 @@ fun SettingsScreen(navController: NavHostController) {
                         model = aiModel,
                         prompt = aiPrompt,
                         thinkingEnabled = aiThinking,
+                        visionEnabled = aiVision,
                         provider = aiProvider,
                         connExpanded = aiConnExpanded,
                         modelExpanded = aiModelExpanded,
@@ -331,6 +337,10 @@ fun SettingsScreen(navController: NavHostController) {
                         onThinkingChange = {
                             aiThinking = it
                             save("ai_thinking", it)
+                        },
+                        onVisionChange = {
+                            aiVision = it
+                            save("ai_vision", it)
                         },
                         onRestoreDefaults = { restoreAiDefaults() },
                         onFetchModels = { fetchAiModels() }

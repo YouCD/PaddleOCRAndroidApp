@@ -234,6 +234,7 @@ fun RegionOCRScreen(
             title = "识别结果",
             subtitle = "置信度: ${(ocrResult.score * 100).toInt()}%",
             text = ocrResult.text,
+            imageBitmap = bitmap,
             onDismiss = { viewModel.clearResult() }
         )
     }

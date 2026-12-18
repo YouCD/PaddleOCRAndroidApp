@@ -14,7 +14,9 @@ data class LlmConfig(
     val model: String,
     val prompt: String,
     /** 是否开启思考模式（false 时请求携带 thinking:disabled 关闭思考，加快响应） */
-    val thinkingEnabled: Boolean = false
+    val thinkingEnabled: Boolean = false,
+    /** 是否将原图发送给多模态模型（需模型支持图片输入） */
+    val visionEnabled: Boolean = false
 ) {
     /** 判断配置是否完整可用 */
     val isValid: Boolean
@@ -46,7 +48,8 @@ OCR 原始文本：
                 apiKey = (prefs.getString("ai_api_key", "") ?: "").trim(),
                 model = (prefs.getString("ai_model", "deepseek-v4-flash") ?: "").trim(),
                 prompt = (prefs.getString("ai_prompt", DEFAULT_PROMPT) ?: DEFAULT_PROMPT).trim(),
-                thinkingEnabled = prefs.getBoolean("ai_thinking", false)
+                thinkingEnabled = prefs.getBoolean("ai_thinking", false),
+                visionEnabled = prefs.getBoolean("ai_vision", false)
             )
         }
     }

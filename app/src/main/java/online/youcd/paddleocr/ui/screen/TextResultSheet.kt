@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.widget.TextView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,7 @@ private sealed class AiCorrectionState {
  * @param title 弹窗标题（如页码 / "识别结果"）
  * @param subtitle 可选副标题（如置信度）
  * @param text 识别出的原始文字
+ * @param imageBitmap 可选原图（视觉模式下随请求发送给多模态模型）
  * @param onDismiss 关闭弹窗回调
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +72,7 @@ fun TextResultSheet(
     title: String,
     subtitle: String? = null,
     text: String,
+    imageBitmap: Bitmap? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -158,7 +161,16 @@ fun TextResultSheet(
                                 aiState = AiCorrectionState.Loading
                                 scope.launch {
                                     val config = LlmConfig.load(context)
-                                    val result = LlmClient().correctText(text, config)
+                                    // 视觉模式：将原图压缩编码后随请求发送
+                                    var imageBase64: String? = null
+                                    if (config.visionEnabled && imageBitmap != null) {
+                                        val baos = java.io.ByteArrayOutputStream()
+                                        imageBitmap.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+                                        imageBase64 = android.util.Base64.encodeToString(
+                                            baos.toByteArray(), android.util.Base64.NO_WRAP
+                                        )
+                                    }
+                                    val result = LlmClient().correctText(text, config, imageBase64)
                                     result.onSuccess { corrected ->
                                         aiState = AiCorrectionState.Success(corrected)
                                     }.onFailure { e ->

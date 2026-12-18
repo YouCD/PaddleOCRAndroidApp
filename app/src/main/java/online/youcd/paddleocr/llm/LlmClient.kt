@@ -109,10 +109,13 @@ class LlmClient {
      * @param config LLM 连接配置
      * @return 修正后的文本（Markdown 格式）
      */
-    suspend fun correctText(originalText: String, config: LlmConfig): Result<String> {
+    suspend fun correctText(originalText: String, config: LlmConfig, imageBase64: String? = null): Result<String> {
         // 拼接提示词：将 {text} 替换为识别文本
-        val prompt = config.prompt.replace("{text}", originalText)
-        return chat(prompt, config)
+        var prompt = config.prompt.replace("{text}", originalText)
+        if (imageBase64 != null) {
+            prompt += "\n\n附带图片为该段文字对应的原始图片，请结合图片内容修正识别错误。"
+        }
+        return chat(prompt, config, imageBase64)
     }
 
     /**
@@ -177,7 +180,7 @@ class LlmClient {
     /**
      * 发送单条 user 消息的对话请求（OpenAI 兼容 /chat/completions）
      */
-    private suspend fun chat(content: String, config: LlmConfig): Result<String> {
+    private suspend fun chat(content: String, config: LlmConfig, imageBase64: String? = null): Result<String> {
         return withContext(Dispatchers.IO) {
             try {
                 if (!config.isValid) {
@@ -197,7 +200,23 @@ class LlmClient {
                     add("messages", JsonArray().apply {
                         add(JsonObject().apply {
                             addProperty("role", "user")
-                            addProperty("content", content)
+                            if (imageBase64 != null) {
+                                // 多模态消息：文本 + 图片（OpenAI 兼容 image_url 格式）
+                                add("content", JsonArray().apply {
+                                    add(JsonObject().apply {
+                                        addProperty("type", "text")
+                                        addProperty("text", content)
+                                    })
+                                    add(JsonObject().apply {
+                                        addProperty("type", "image_url")
+                                        add("image_url", JsonObject().apply {
+                                            addProperty("url", "data:image/jpeg;base64,$imageBase64")
+                                        })
+                                    })
+                                })
+                            } else {
+                                addProperty("content", content)
+                            }
                         })
                     })
                 }

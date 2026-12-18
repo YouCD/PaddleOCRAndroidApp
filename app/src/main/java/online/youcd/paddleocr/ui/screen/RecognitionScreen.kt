@@ -66,6 +66,7 @@ import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import online.youcd.paddleocr.llm.LlmClient
 import online.youcd.paddleocr.llm.LlmConfig
+import online.youcd.paddleocr.utils.BitmapUtils
 import online.youcd.paddleocr.model.PageData
 import online.youcd.paddleocr.model.RecognitionState
 import online.youcd.paddleocr.ui.Routes
@@ -121,7 +122,7 @@ fun RecognitionScreen(navController: NavHostController) {
     var aiPageIndex by remember { mutableStateOf(-1) }
     var aiState by remember { mutableStateOf<AiCorrectionUiState>(AiCorrectionUiState.Idle) }
 
-    fun startAiCorrection(pageIndex: Int, originalText: String) {
+    fun startAiCorrection(pageIndex: Int, originalText: String, imageUri: android.net.Uri?) {
         // 未配置 AI 服务时给出明确引导，避免点击后无反馈
         val config = LlmConfig.load(context)
         if (!config.isValid) {
@@ -140,7 +141,19 @@ fun RecognitionScreen(navController: NavHostController) {
         aiPageIndex = pageIndex
         aiState = AiCorrectionUiState.Loading
         scope.launch {
-            val result = LlmClient().correctText(originalText, config)
+            // 视觉模式：压缩原图并编码为 base64，随请求一起发送
+            var imageBase64: String? = null
+            if (config.visionEnabled && imageUri != null) {
+                val bitmap = BitmapUtils.loadBitmapFromUri(context, imageUri, maxDimension = 1600)
+                if (bitmap != null) {
+                    val baos = java.io.ByteArrayOutputStream()
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, baos)
+                    imageBase64 = android.util.Base64.encodeToString(
+                        baos.toByteArray(), android.util.Base64.NO_WRAP
+                    )
+                }
+            }
+            val result = LlmClient().correctText(originalText, config, imageBase64)
             result.onSuccess { corrected ->
                 aiState = AiCorrectionUiState.Success(corrected)
             }.onFailure { e ->
@@ -240,7 +253,11 @@ fun RecognitionScreen(navController: NavHostController) {
                                     scope.launch { snackbarHostState.showSnackbar("已复制本页文字") }
                                 },
                                 onStartAiCorrection = {
-                                    startAiCorrection(page, successPages[page].textContent)
+                                    startAiCorrection(
+                                        page,
+                                        successPages[page].textContent,
+                                        successPages[page].imageItem.uri
+                                    )
                                 },
                                 onApplyCorrection = { corrected ->
                                     textResultViewModel.applyCorrection(page, corrected)
